@@ -1,45 +1,96 @@
-# Oregon open beds
+# Oregon Open Beds
 
-A simple site that shows which Oregon homes for adults with developmental disabilities report an open bed. It reads the state's public vacancy report and updates itself.
+[![Sync vacancy data](https://github.com/Fetu-Deen/oregon-open-beds/actions/workflows/sync.yml/badge.svg)](https://github.com/Fetu-Deen/oregon-open-beds/actions/workflows/sync.yml)
 
-**Python** reads and checks the state's spreadsheet. **GitHub Actions** runs it every day. **JSON** holds the result. **React + TypeScript** shows it. **Vercel** hosts it. There is no server or database.
+A searchable directory of Oregon residential homes for adults with intellectual and developmental disabilities that report an open bed. It is built from the state's public vacancy report and updates automatically.
 
-## How an update happens
+**Live site: [oregon-open-beds.vercel.app](https://oregon-open-beds.vercel.app)**
 
-1. Every morning, GitHub Actions runs the tests, then downloads the state's spreadsheet.
-2. The pipeline reads and checks it. If anything looks wrong, it stops and the site keeps the last good list.
-3. If the data changed, `public/data/vacancies.json` is committed.
-4. Vercel sees the commit and deploys the site.
+![The directory on a desktop screen, with open beds by county, search filters and the list of homes](docs/images/desktop.png)
 
-What the spreadsheet looks like and every rule we apply: [docs/data.md](docs/data.md).
+## Overview
 
-## Put it online
+The Oregon Department of Human Services (ODHS) publishes a residential vacancy report twice a month as a spreadsheet with 32 columns. The information is valuable, but hard to search, especially on a phone.
 
-1. On Vercel, choose Add New, Project, and import this repo. Keep the default settings (it detects Vite).
-2. On GitHub, open Actions, **Sync vacancy data**, and press **Run workflow**. This is the first live download.
+Oregon Open Beds turns that report into a simple site for families, providers and service coordinators.
 
-Keep the repo public. Vercel's free plan is stricter about who can deploy from private repos.
+## Features
 
-You can link straight to a county by adding its name to the address, like `#washington`.
+- **Search and filters** for county, city, language, support experience, accessibility and who the home serves
+- **Separate totals** for 24-hour homes, adult foster homes and supported living
+- **Automatic updates** from a daily check of the state's report
+- **Clear sourcing**, with the state's publication date and the last sync date on every visit
+- **No guesswork:** information a provider didn't report is shown as missing, never estimated
+- **Works on any screen**, with light and dark themes
 
-## Work on it
+| Browse by county | Open a home for details |
+|:---:|:---:|
+| <img src="docs/images/phone.png" width="300" alt="The directory on a phone, showing open beds in Washington County"> | <img src="docs/images/phone-details.png" width="300" alt="A home's details on a phone, including support experience and licensed beds"> |
+
+## How it works
+
+| Stage | What happens | Tool |
+|---|---|---|
+| Collect | Downloads the official Excel report every day | GitHub Actions |
+| Extract | Reads the workbook and normalizes each record | Python, openpyxl |
+| Validate | Checks structure, numbers, duplicates and sudden changes in the number of homes | Python, pytest |
+| Store | Commits a JSON dataset only when the data has changed | Git |
+| Present | Displays the dataset | React, TypeScript, Vite |
+| Deploy | Publishes each new commit | Vercel |
+
+There is no backend or database. The dataset is a versioned file, so Git keeps a history of every list.
+
+## Data quality
+
+New data must pass every check before it replaces what is on the site. If the download fails, a column goes missing or the number of homes changes sharply, the update stops and the last valid dataset stays in place.
+
+Automated tests cover extraction, validation and failure handling. They run on a saved copy of a real report, with contact details removed, before every sync.
+
+The full extraction rules are in [docs/data.md](docs/data.md).
+
+## Getting started
+
+Requires Node.js 22.12 or later and Python 3.13.
+
+**Website**
 
 ```bash
-# the site
 npm install
 npm run dev
-
-# the pipeline
-python3 -m venv .venv && source .venv/bin/activate
-pip install -r pipeline/requirements.txt
-python -m pytest
-python -m pipeline.sync
 ```
 
-## When a run fails
+**Data pipeline**
 
-GitHub emails you, and the reason is at the top of the run's page.
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -r pipeline/requirements.txt
 
-- **The state's site blocked the download:** download the file yourself, then run `python -m pipeline.sync --file vacancy-report.xlsx`, commit and push.
-- **The number of homes changed a lot:** check the state's file. If the change is real, run the workflow by hand and tick "Accept a big jump or drop".
-- **A column is missing:** the state changed the file. Update the header names in `pipeline/extract.py`.
+python -m pytest          # run the tests
+python -m pipeline.sync   # download and process the latest report
+```
+
+## Project structure
+
+```
+.github/workflows/   Daily sync
+docs/                Data rules, operations guide and screenshots
+pipeline/            Download, extraction and validation
+public/data/         Generated dataset
+src/                 React application
+tests/               Pipeline tests and sample workbook
+```
+
+Deployment and troubleshooting are covered in [docs/operations.md](docs/operations.md).
+
+## Data source and disclaimer
+
+This is an independent community resource. It is not affiliated with, endorsed by, or operated by ODHS.
+
+All listings come from the publicly available [ODHS residential vacancy report](https://www.oregon.gov/odhs/providers-partners/idd/Pages/residential-services-providers.aspx). Vacancies are reported by providers and may not reflect current availability. Listings are not endorsements or recommendations. Please confirm availability, licensing and suitability with the provider and a case manager or service coordinator.
+
+Emails, phone numbers, zip codes and house numbers are left out of the dataset.
+
+## Author
+
+Built by [Fetudin Mohammed](https://github.com/Fetu-Deen) ([LinkedIn](https://www.linkedin.com/in/fetudeen)).
