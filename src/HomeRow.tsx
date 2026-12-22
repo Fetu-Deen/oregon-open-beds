@@ -14,9 +14,10 @@ export function HomeRow({ home, isNew }: { home: Home; isNew: boolean }) {
   return (
     <li>
       <p className="number">{beds === null ? <><b className="ask">Ask</b>no count</> : <><b>{beds}</b>open</>}</p>
-      <div>
+      <div className="home">
         <h2>{home.providerName}{isNew && <mark>New</mark>}</h2>
-        <p>{place || NOT_REPORTED}</p>
+        <p className="place">{place || NOT_REPORTED}</p>
+        <p className="updated">{home.updatedOn ? `Updated ${shortDate(home.updatedOn)}` : 'No update date'}</p>
         <details>
           <summary>Details</summary>
           <dl>
@@ -31,7 +32,6 @@ export function HomeRow({ home, isNew }: { home: Home; isNew: boolean }) {
           </dl>
         </details>
       </div>
-      <p className="updated">{home.updatedOn ? `Updated ${shortDate(home.updatedOn)}` : 'No update date'}</p>
     </li>
   );
 }

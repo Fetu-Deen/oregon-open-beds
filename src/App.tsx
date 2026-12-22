@@ -58,6 +58,8 @@ function Results({ data, homes, county, onClearCounty }: {
   const found = useMemo(() => search(inCounty(homes, county, mainCounties(homes)), filters), [homes, county, filters]);
   const { beds, silent } = openBeds(found);
   const age = daysSince(data.source.publishedOn);
+  const countyName = county === 'other' ? 'Other counties' : homes.find((home) => slug(home.county ?? '') === county)?.county;
+  const reset = () => { setFilters(NO_FILTERS); onClearCounty(); };
 
   if (homes.length === 0) {
     return <p className="message">No homes of this type are on the state’s list right now. Try another type.</p>;
@@ -65,10 +67,13 @@ function Results({ data, homes, county, onClearCounty }: {
   return (
     <>
       <p className="notice">
-        <strong>Confirm before you make plans.</strong> Homes report these openings themselves, and the state doesn’t check them.
+        <strong>Confirm before you plan.</strong> Homes report openings themselves, and the state doesn’t check them.
         {age > LATE_AFTER_DAYS && ` This list is also ${age} days old. The state usually posts a new one about every two weeks.`}
       </p>
-      <FilterBar filters={filters} languages={languagesIn(homes)} onChange={setFilters} />
+      <FilterBar
+        filters={filters} languages={languagesIn(homes)} found={found.length} county={county ? countyName ?? '' : ''}
+        onChange={setFilters} onClearCounty={onClearCounty} onReset={reset}
+      />
       <p className="count" aria-live="polite">
         {silent > 0 && 'At least '}{many(beds, 'open bed', 'open beds')} in {many(found.length, 'home', 'homes')}.
         {silent > 0 && <span> {many(silent, 'home didn’t', 'homes didn’t')} say how many.</span>}
@@ -80,7 +85,7 @@ function Results({ data, homes, county, onClearCounty }: {
       ) : (
         <div className="message">
           <p>No homes match. Try another county, or clear your search.</p>
-          <button type="button" className="solid" onClick={() => { setFilters(NO_FILTERS); onClearCounty(); }}>Clear search</button>
+          <button type="button" className="solid" onClick={reset}>Clear search</button>
         </div>
       )}
     </>

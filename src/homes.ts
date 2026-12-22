@@ -6,6 +6,13 @@ export const CATEGORIES: Record<Category, string> = {
   'supported-living': 'Supported living',
 };
 
+/** Short enough for all three to share one row on a phone. */
+export const SHORT_CATEGORIES: Record<Category, string> = {
+  'adult-24-hour': '24-hour homes',
+  'adult-foster-home': 'Foster homes',
+  'supported-living': 'Supported living',
+};
+
 export const AREAS: Record<SupportArea, string> = {
   behavior: 'Behavior',
   mentalHealth: 'Mental health',
@@ -71,12 +78,9 @@ export function search(homes: Home[], filters: Filters): Home[] {
 /** "2026-12-11" is a calendar day, so read it as noon to stay on that day in every time zone. */
 const toDate = (day: string) => new Date(`${day}T12:00:00`);
 
-export const longDate = (day: string) =>
-  toDate(day).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' });
-
 /** The sync time is a moment, so show the day it was in Oregon. */
 export const oregonDate = (moment: string) =>
-  new Date(moment).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric', timeZone: 'America/Los_Angeles' });
+  new Date(moment).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'America/Los_Angeles' });
 
 export const shortDate = (day: string) =>
   toDate(day).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
