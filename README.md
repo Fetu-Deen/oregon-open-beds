@@ -91,6 +91,10 @@ All listings come from the publicly available [ODHS residential vacancy report](
 
 Emails, phone numbers, zip codes and house numbers are left out of the dataset.
 
+## License
+
+The code is available under the [MIT License](LICENSE). The license does not cover the vacancy data, which comes from ODHS.
+
 ## Author
 
 Built by [Fetudin Mohammed](https://github.com/Fetu-Deen) ([LinkedIn](https://www.linkedin.com/in/fetudeen)).
