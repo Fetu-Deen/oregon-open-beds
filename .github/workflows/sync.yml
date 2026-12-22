@@ -1,0 +1,55 @@
+name: Sync vacancy data
+
+on:
+  schedule:
+    - cron: "17 15 * * *"   # every morning, 7:17 am in Oregon (8:17 in summer)
+  workflow_dispatch:        # adds the "Run workflow" button
+    inputs:
+      accept_count_change:
+        description: Accept a big jump or drop in the number of homes
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency: sync
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: pipeline/requirements.txt
+
+      - run: pip install -r pipeline/requirements.txt
+
+      - name: Test the pipeline
+        run: python -m pytest -q
+
+      # Downloads to a temporary folder, so the spreadsheet never ends up in the repo.
+      - name: Download, check and save the state's list
+        run: python -m pipeline.sync ${{ inputs.accept_count_change && '--accept-count-change' || '' }}
+
+      - name: Commit if the data changed
+        env:
+          OWNER: ${{ github.repository_owner }}
+          OWNER_ID: ${{ github.repository_owner_id }}
+        run: |
+          if git diff --quiet -- public/data; then
+            echo "No new data, so nothing to commit."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          # Vercel's free plan can refuse commits whose author doesn't own the Vercel account.
+          # So the repo owner is the author, and the bot shows as the committer.
+          git commit --author="$OWNER <$OWNER_ID+$OWNER@users.noreply.github.com>" \
+            -m "Update vacancy data (state list of $(jq -r .source.publishedOn public/data/vacancies.json))" -- public/data
+          git push
