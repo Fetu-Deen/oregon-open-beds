@@ -23,6 +23,8 @@ export const AREAS: Record<SupportArea, string> = {
 
 export const GENDERS: Record<Gender, string> = { F: 'women', M: 'men', NB: 'nonbinary people', T: 'transgender people' };
 
+export const ACCESS = { A0: 'More than two steps', A1: 'Two steps or fewer', A2: 'Fully accessible' };
+
 export interface Filters {
   text: string;
   gender: Gender | '';
@@ -45,6 +47,15 @@ export function openBeds(homes: Home[]) {
   return { beds, silent, noneReported: homes.length > 0 && silent === homes.length };
 }
 
+/** "7+" means at least 7, because some homes didn't give a number. */
+export function bedCount(homes: Home[]) {
+  const { beds, silent, noneReported } = openBeds(homes);
+  return noneReported ? 'Ask' : `${beds}${silent ? '+' : ''}`;
+}
+
+export const bedsText = (home: Home) =>
+  home.availableBeds === null ? 'Ask how many beds' : many(home.availableBeds, 'open bed', 'open beds');
+
 export const slug = (name: string) => name.toLowerCase().replace(/[^a-z0-9]+/g, '-');
 
 /** The three counties with the most homes get their own button. The rest share one. */
@@ -53,6 +64,15 @@ export function mainCounties(homes: Home[]): string[] {
   for (const { county } of homes) if (county) counts.set(county, (counts.get(county) ?? 0) + 1);
   return [...counts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, 3).map(([county]) => county);
 }
+
+/** Each main county keeps one color everywhere. The rest share the fourth. */
+export const tone = (county: string | null, main: string[]) => {
+  const place = main.indexOf(county ?? '');
+  return place < 0 ? 3 : place;
+};
+
+export const countiesIn = (homes: Home[]) =>
+  [...new Set(homes.flatMap((home) => home.county ?? []))].sort();
 
 export const inCounty = (homes: Home[], county: string, main: string[]) =>
   homes.filter((home) => !county || (county === 'other' ? !main.includes(home.county ?? '') : slug(home.county ?? '') === county));
