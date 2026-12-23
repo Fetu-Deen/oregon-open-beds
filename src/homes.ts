@@ -56,13 +56,39 @@ export function bedCount(homes: Home[]) {
 export const bedsText = (home: Home) =>
   home.availableBeds === null ? 'Ask how many beds' : many(home.availableBeds, 'open bed', 'open beds');
 
+/** The line above the results. */
+export function countText(homes: Home[]) {
+  if (homes.length === 0) return { main: 'No homes match.' };
+  const { beds, silent, noneReported } = openBeds(homes);
+  if (noneReported) return { main: `${many(homes.length, 'home', 'homes')}.`, note: homes.length === 1 ? 'It didn’t say how many beds are open.' : 'None said how many beds are open.' };
+  return {
+    main: `${silent ? 'At least ' : ''}${many(beds, 'open bed', 'open beds')} in ${many(homes.length, 'home', 'homes')}.`,
+    note: silent ? `${many(silent, 'home didn’t', 'homes didn’t')} say how many.` : undefined,
+  };
+}
+
+/** The provider's own words, even for a language we don't have a filter for. Some homes write "none" to mean blank. */
+export const languagesText = (home: Home) =>
+  /^(none|n\/?a|not indicated)?$/i.test(home.languagesReported ?? '') ? null : home.languagesReported;
+
 export const slug = (name: string) => name.toLowerCase().replace(/[^a-z0-9]+/g, '-');
 
-/** The three counties with the most homes get their own button. The rest share one. */
+/** The county in a link: #washington, #Hood%20River and #hood-river all work. */
+export function countyFromHash(hash: string) {
+  try {
+    return slug(decodeURIComponent(hash.slice(1)));
+  } catch {
+    return ''; // a stray % that isn't a code
+  }
+}
+
+/** The three counties with the most open beds get their own button, biggest number first. The rest share one. */
 export function mainCounties(homes: Home[]): string[] {
-  const counts = new Map<string, number>();
-  for (const { county } of homes) if (county) counts.set(county, (counts.get(county) ?? 0) + 1);
-  return [...counts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, 3).map(([county]) => county);
+  const counties = countiesIn(homes).map((name) => {
+    const here = inCounty(homes, slug(name), []);
+    return { name, beds: openBeds(here).beds, homes: here.length };
+  });
+  return counties.sort((a, b) => b.beds - a.beds || b.homes - a.homes).slice(0, 3).map(({ name }) => name);
 }
 
 /** Each main county keeps one color everywhere. The rest share the fourth. */
@@ -79,10 +105,21 @@ export const inCounty = (homes: Home[], county: string, main: string[]) =>
 
 export const languagesIn = (homes: Home[]) => [...new Set(homes.flatMap((home) => home.languages ?? []))].sort();
 
+/**
+ * Leaves only letters, numbers and single spaces, so "Faith LLC" finds "Faith, LLC", "H&M" finds "H & M",
+ * and the curly ’ that iPhones type finds a straight '.
+ */
+const plain = (text: string) =>
+  text.normalize('NFD').replace(/\p{M}|['’‘`]|\s*&\s*/gu, '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+
 export function search(homes: Home[], filters: Filters): Home[] {
-  const text = filters.text.trim().toLowerCase();
+  const words = plain(filters.text).split(' ');
+  const matches = (home: Home) => {
+    const text = plain(`${home.providerName}, ${home.city ?? ''}, ${home.county ? `${home.county} County` : ''}`);
+    return words.every((word) => text.includes(word));
+  };
   const found = homes.filter((home) =>
-    (!text || `${home.providerName} ${home.city ?? ''} ${home.county ?? ''}`.toLowerCase().includes(text)) &&
+    matches(home) &&
     (!filters.gender || home.gendersSupported?.includes(filters.gender)) &&
     (!filters.language || home.languages?.includes(filters.language)) &&
     (!filters.area || (home.supportRatings[filters.area] ?? 0) >= 1) &&
@@ -104,6 +141,9 @@ export const oregonDate = (moment: string) =>
 
 export const shortDate = (day: string) =>
   toDate(day).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+
+/** The day the home last reported. "Updated" could be mistaken for the date of the state's list or of our last sync. */
+export const reportedText = (home: Home) => (home.updatedOn ? `Reported ${shortDate(home.updatedOn)}` : 'No report date');
 
 export const daysSince = (day: string) => Math.floor((Date.now() - toDate(day).getTime()) / 86_400_000);
 

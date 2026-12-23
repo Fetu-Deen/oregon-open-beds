@@ -5,12 +5,10 @@ docs/data.md explains every rule here.
 """
 import datetime as dt
 import re
-import zipfile
 from dataclasses import dataclass, field
 from pathlib import Path
 
 import openpyxl
-from openpyxl.utils.exceptions import InvalidFileException
 
 from . import PipelineError
 
@@ -41,6 +39,15 @@ CATEGORIES = {
     "adult foster care": "adult-foster-home",
     "supported living": "supported-living",
 }
+
+# Every county in Oregon, so a misspelled one is noticed instead of quietly getting its own total.
+COUNTIES = {name.lower(): name for name in (
+    "Baker", "Benton", "Clackamas", "Clatsop", "Columbia", "Coos", "Crook", "Curry", "Deschutes", "Douglas", "Gilliam",
+    "Grant", "Harney", "Hood River", "Jackson", "Jefferson", "Josephine", "Klamath", "Lake", "Lane", "Lincoln", "Linn",
+    "Malheur", "Marion", "Morrow", "Multnomah", "Polk", "Sherman", "Tillamook", "Umatilla", "Union", "Wallowa", "Wasco",
+    "Washington", "Wheeler", "Yamhill")}
+
+ACCESS_CODES = ("A0", "A1", "A2")
 
 RATING_CODES = {"medical": "M", "behavior": "B", "memoryCare": "DM", "mentalHealth": "MH", "recovery": "DA"}
 
@@ -106,17 +113,69 @@ def rating(value, code: str) -> int | None:
     return int(match[1])
 
 
+def access_code(value) -> str | None:
+    text = given(value)
+    if text is None:
+        return None
+    if text.upper() not in ACCESS_CODES:
+        raise ValueError(f"'{text}' isn't one of {', '.join(ACCESS_CODES)}")
+    return text.upper()
+
+
+def genders(value) -> list[str] | None:
+    text = given(value)
+    if text is None:
+        return None
+    found = re.findall(r"\b(?:F|M|NB|T)\b", text.upper())
+    if not found:
+        raise ValueError(f"'{text}' has none of F, M, NB or T")
+    return found
+
+
+def has_nurse(value) -> bool | None:
+    """'Yes, RN' is True. 'None on staff currently' and 'None, but has CNA' are False."""
+    text = (clean(value) or "").lower()
+    if text in NOT_GIVEN - {"none"} or not text:
+        return None
+    if re.match(r"yes\b", text):
+        return True
+    if re.match(r"(?:no|none)\b", text):
+        return False
+    raise ValueError(f"'{text}' isn't a yes or a no")
+
+
 def place(value) -> str | None:
     """'HILLSBORO' and 'Dallas,' become 'Hillsboro' and 'Dallas'."""
     text = (clean(value) or "").strip(" ,")
-    return (text.title() if text.isupper() else text) or None
+    if text.isupper():
+        text = re.sub(r"\bMc([a-z])", lambda match: f"Mc{match[1].upper()}", text.title())
+    return text or None
+
+
+def county(value) -> str | None:
+    """'multnomah' and 'Multnomah County' are both Multnomah. validate.py reports any name that isn't a county."""
+    text = re.sub(r"\s+county$", "", place(value) or "", flags=re.I)
+    return COUNTIES.get(text.lower(), text) or None
+
+
+def without_contacts(text: str) -> str:
+    """Drop emails and phone numbers, in case a provider types one into a field we publish."""
+    text = re.sub(r"\S+@\S+|(?:\+?1[-. ]?)?\(?\d{3}\)?[-. ]?\d{3}[-. ]?\d{4}\b", "", text)
+    return re.sub(r"\s+", " ", text).strip()
+
+
+def public_name(value) -> str | None:
+    """The provider's name without contact details or house numbers, because people live at these addresses."""
+    text = without_contacts(clean(value) or "")
+    return re.sub(r"(?<=[-–—] )\d{3,5} (?=\S)|\b\d{3,5} (?=(?:[NS][EW]?|[EW]) )", "", text) or None
 
 
 def languages(value) -> tuple[list[str] | None, str | None]:
-    """The languages we recognize, and exactly what the provider wrote."""
-    reported = re.sub(r"\s*\n\s*", ", ", str("" if value is None else value).strip()) or None
+    """The languages we recognize, and what the provider wrote."""
+    lines = re.sub(r"\s*\n\s*", ", ", str("" if value is None else value).strip())
+    reported = without_contacts(clean(lines) or "") or None
     found = [name for name, spelling in LANGUAGES.items() if re.search(rf"\b(?:{spelling})\b", reported or "", re.I)]
-    return found or None, clean(reported)
+    return found or None, reported
 
 
 def make_id(*parts: str | None) -> str:
@@ -155,21 +214,17 @@ def read_home(cells: dict, category: str, report) -> dict:
         try:
             return convert(cells[column], *extra)
         except ValueError as error:
-            report(f"{COLUMNS[column][0]}: {error}")
+            report(f"{COLUMNS[column][0]}: {without_contacts(str(error))}")
             return None
 
-    # House numbers are dropped because people live at these addresses.
-    name = re.sub(r"(?<=[-–—] )\d{3,5} (?=\S)", "", clean(cells["name"]))
+    name = public_name(cells["name"])
     city = place(cells["city"])
     known, reported = languages(cells["languages"])
-    nurse = given(cells["nurse"])
-    genders = re.findall(r"\b(?:F|M|NB|T)\b", clean(cells["genders"]) or "")
-    access = given(cells["accessibility"])
     return {
         "id": make_id(category, name, city),
         "providerName": name,
         "category": category,
-        "county": place(cells["county"]),
+        "county": county(cells["county"]),
         "city": city,
         "availableBeds": read(whole_number, "available"),
         "licensedBeds": read(whole_number, "licensed"),
@@ -177,9 +232,9 @@ def read_home(cells: dict, category: str, report) -> dict:
         "supportRatings": {area: read(rating, area, code) for area, code in RATING_CODES.items()},
         "languages": known,
         "languagesReported": reported,
-        "gendersSupported": genders or None,
-        "accessibility": access if access in ("A0", "A1", "A2") else None,
-        "nurseOnStaff": None if clean(cells["nurse"]) is None else bool(nurse and nurse.lower().startswith("yes")),
+        "gendersSupported": read(genders, "genders"),
+        "accessibility": read(access_code, "accessibility"),
+        "nurseOnStaff": read(has_nurse, "nurse"),
         "updatedOn": read(iso_date, "updated"),
     }
 
@@ -187,7 +242,7 @@ def read_home(cells: dict, category: str, report) -> dict:
 def read_workbook(path: Path) -> Extract:
     try:
         workbook = openpyxl.load_workbook(path, data_only=True)
-    except (InvalidFileException, zipfile.BadZipFile, KeyError, OSError) as error:
+    except Exception as error:  # openpyxl has no error of its own for a damaged file, so it can raise almost anything
         raise PipelineError(f"The file isn't a readable Excel workbook: {error}") from error
     if SHEET not in workbook.sheetnames:
         raise PipelineError(f"No '{SHEET}' sheet. Sheets found: {', '.join(workbook.sheetnames)}")
@@ -197,19 +252,27 @@ def read_workbook(path: Path) -> Extract:
         raise PipelineError("The workbook is empty.")
     columns = find_columns(rows[1])
     result = Extract(published_on=published_date(rows[0]))
+    names: dict[str, list[str]] = {}  # the full names behind each id
 
     for number, row in enumerate(rows[2:], start=3):
         cells = {name: row[position] for name, position in columns.items()}
         if not any(clean(cell) for cell in cells.values()):
             continue  # blank line
         category = CATEGORIES.get((clean(cells["category"]) or "").lower())
-        where = f"Row {number} ({clean(cells['name']) or 'no name'})"
-        if not clean(cells["name"]):
+        where = f"Row {number} ({public_name(cells['name']) or 'no name'})"
+        if not public_name(cells["name"]):
             result.problems.append((category, f"{where}: provider name is missing, so it was left out"))
         elif not category:
             result.problems.append((None, f"{where}: unknown provider type '{clean(cells['category'])}', so it was left out"))
         else:
-            result.homes.append(read_home(cells, category, lambda message: result.problems.append((category, f"{where}: {message}"))))
+            home = read_home(cells, category, lambda message: result.problems.append((category, f"{where}: {message}")))
+            # Two homes can differ only by the house number we drop. They aren't duplicates, so number their ids.
+            same_id = names.setdefault(home["id"], [])
+            if (full_name := clean(cells["name"]).lower()) not in same_id:
+                same_id.append(full_name)
+            if place_in_line := same_id.index(full_name):
+                home["id"] += f"-{place_in_line + 1}"
+            result.homes.append(home)
 
     if not result.homes:
         raise PipelineError("The sheet has headers but no homes.")

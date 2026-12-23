@@ -21,9 +21,11 @@ The site keeps the last valid dataset. The reason for the failure is at the top 
 | Problem | What to do |
 |---|---|
 | The download is blocked or fails | Download the report yourself, run `python -m pipeline.sync --file vacancy-report.xlsx`, then commit and push |
-| The number of homes changed sharply | Check the state's report. If the change is real, run the workflow by hand and tick "Accept a big jump or drop" |
+| The number of homes or open beds changed sharply | Check the state's report. If the change is real, run the workflow by hand and tick "Accept a big jump or drop" |
+| The list is older than the one on the site | Usually a typo in the state's file, and the next list fixes it. If the older list is right, download it and run `python -m pipeline.sync --file vacancy-report.xlsx --accept-older-list` |
+| `vacancies.json` is damaged | Restore the last good version from Git |
 | A column is missing | The state changed the file. Update the header names in `pipeline/extract.py` |
 
 ## Linking to a county
 
-Add the county's name to the address, such as `https://oregon-open-beds.vercel.app/#washington`.
+Add the county's name to the address, such as `https://oregon-open-beds.vercel.app/#washington` or `/#hood-river`.

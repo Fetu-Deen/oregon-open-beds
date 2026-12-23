@@ -27,7 +27,7 @@ export function Types({ all, category, onCategory }: {
                 <ArrowUpRight className="corner" aria-hidden="true" />
                 <strong>{CATEGORIES[id]}</strong>
                 <span className="text">{text}</span>
-                {all.length > 0 && <span className="beds"><b>{bedCount(withRoom(all, id))}</b> open beds</span>}
+                <span className="beds"><b>{all.length > 0 ? bedCount(withRoom(all, id)) : '–'}</b> open beds</span>
               </button>
             );
           })}

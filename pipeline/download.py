@@ -1,4 +1,5 @@
 """Download the state's spreadsheet and make sure it really is one."""
+import http.client
 import logging
 import time
 import urllib.error
@@ -24,7 +25,7 @@ def download(destination: Path, url: str = FILE_URL, wait: float = 5) -> None:
             with urllib.request.urlopen(request, timeout=60) as response:
                 content = response.read()
             break
-        except (urllib.error.URLError, TimeoutError, ConnectionError) as error:
+        except (urllib.error.URLError, http.client.HTTPException, TimeoutError, ConnectionError) as error:
             log.warning("Download attempt %d of %d failed: %s", attempt, ATTEMPTS, error)
             if attempt == ATTEMPTS:
                 raise PipelineError(f"Couldn't download the state's file: {error}") from error

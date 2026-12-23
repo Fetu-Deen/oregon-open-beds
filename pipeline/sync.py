@@ -2,7 +2,8 @@
 
     python -m pipeline.sync                        download the latest file
     python -m pipeline.sync --file report.xlsx     use a file you downloaded yourself
-    python -m pipeline.sync --accept-count-change  allow a big jump or drop in the number of homes
+    python -m pipeline.sync --accept-count-change  allow a big jump or drop in homes or open beds
+    python -m pipeline.sync --accept-older-list    allow a list older than the one on the site
 
 If any step fails, the JSON file is left exactly as it was and the exit code is 1.
 """
@@ -18,15 +19,26 @@ from pathlib import Path
 from . import PipelineError
 from .download import FILE_URL, PAGE_URL, download
 from .extract import read_workbook
-from .validate import check, find_problems, remove_duplicates
+from .validate import check, check_date, find_problems, remove_duplicates
 
 OUTPUT = Path(__file__).parent.parent / "public" / "data" / "vacancies.json"
 
 log = logging.getLogger("sync")
 
 
+def today() -> dt.date:
+    return dt.datetime.now(dt.timezone.utc).date()
+
+
 def load_previous(path: Path) -> dict | None:
-    return json.loads(path.read_text(encoding="utf-8")) if path.exists() else None
+    if not path.exists():
+        return None
+    try:
+        previous = json.loads(path.read_text(encoding="utf-8"))
+        previous["homes"][0]["id"], previous["source"]["publishedOn"]
+        return previous
+    except (ValueError, LookupError, TypeError) as error:
+        raise PipelineError(f"{path.name} is damaged, so the new list has nothing to be checked against. Restore it from Git") from error
 
 
 def build_dataset(published_on: str, homes: list[dict], previous: dict | None) -> dict:
@@ -60,14 +72,15 @@ def save(dataset: dict, path: Path) -> None:
     unfinished.replace(path)
 
 
-def sync(workbook: Path, output: Path, accept_count_change: bool = False) -> str:
+def sync(workbook: Path, output: Path, accept_count_change: bool = False, accept_older_list: bool = False) -> str:
+    previous = load_previous(output)
     extract = read_workbook(workbook)
+    check_date(extract.published_on, previous and previous["source"]["publishedOn"], today(), accept_older_list)
     homes, duplicates = remove_duplicates(extract.homes)
     problems = extract.problems + duplicates + find_problems(homes)
     for _, message in problems:
         log.warning(message)
 
-    previous = load_previous(output)
     check(homes, problems, previous["homes"] if previous else [], accept_count_change)
 
     dataset = build_dataset(extract.published_on, homes, previous)
@@ -90,7 +103,8 @@ def tell_github(message: str, failed: bool) -> None:
 def main(arguments: list[str] | None = None, output: Path = OUTPUT) -> int:
     parser = argparse.ArgumentParser(description="Update the vacancy data from the state's spreadsheet.")
     parser.add_argument("--file", type=Path, help="use this workbook instead of downloading one")
-    parser.add_argument("--accept-count-change", action="store_true", help="allow a big change in the number of homes")
+    parser.add_argument("--accept-count-change", action="store_true", help="allow a big change in the number of homes or open beds")
+    parser.add_argument("--accept-older-list", action="store_true", help="allow a list older than the one on the site")
     options = parser.parse_args(arguments)
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
 
@@ -99,7 +113,7 @@ def main(arguments: list[str] | None = None, output: Path = OUTPUT) -> int:
             workbook = options.file or Path(folder) / "vacancy-report.xlsx"
             if not options.file:
                 download(workbook)
-            message = sync(workbook, output, options.accept_count_change)
+            message = sync(workbook, output, options.accept_count_change, options.accept_older_list)
     except PipelineError as error:
         message = f"{str(error).rstrip('.')}. The site keeps the last good list."
         log.error(message)

@@ -1,3 +1,4 @@
+import http.client
 import io
 import json
 import urllib.error
@@ -65,7 +66,21 @@ def scramble_numbers(sheet):
         sheet.cell(row, column(sheet, "Current Vacancies")).value = "see website"
 
 
-@pytest.mark.parametrize("damage", [rename_column, lose_most_rows, scramble_numbers])
+def empty_every_bed(sheet):
+    for row in range(3, sheet.max_row + 1):
+        sheet.cell(row, column(sheet, "Current Vacancies")).value = 0
+
+
+def go_back_in_time(sheet):
+    sheet["B1"] = "Updated: 10.01.26"
+
+
+def mistype_the_year(sheet):
+    sheet["B1"] = "Updated: 12.26.62"
+
+
+@pytest.mark.parametrize("damage", [
+    rename_column, lose_most_rows, scramble_numbers, empty_every_bed, go_back_in_time, mistype_the_year])
 def test_bad_workbook_never_replaces_good_data(published, edited, damage, caplog):
     before = published.read_bytes()
     assert sync.main(["--file", str(edited(damage))], published) == 1
@@ -86,6 +101,19 @@ def test_big_change_goes_through_when_accepted(published, edited):
     assert len(load(published)["homes"]) == 47
 
 
+def test_older_list_goes_through_when_accepted(published, edited):
+    assert sync.main(["--file", str(edited(go_back_in_time)), "--accept-older-list"], published) == 0
+    assert load(published)["source"]["publishedOn"] == "2026-10-01"
+
+
+@pytest.mark.parametrize("content", ['{"homes": [', "[]", '{"homes": []}'], ids=["cut off", "wrong shape", "no homes"])
+def test_damaged_list_on_the_site_is_reported_not_overwritten(published, content, caplog):
+    published.write_text(content, encoding="utf-8")
+    assert sync.main(["--file", str(SAMPLE)], published) == 1
+    assert published.read_text(encoding="utf-8") == content
+    assert "Restore it from Git" in caplog.text
+
+
 def fake_site(monkeypatch, answer):
     def respond(request, timeout):
         if isinstance(answer, Exception):
@@ -104,9 +132,10 @@ def test_download_works(output, monkeypatch):
 @pytest.mark.parametrize("answer", [
     urllib.error.HTTPError("url", 403, "Forbidden", {}, None),
     urllib.error.URLError("no connection"),
+    http.client.IncompleteRead(b"half", 1000),
     b"<html>Please wait</html>" * 1000,
     SAMPLE.read_bytes()[:5000],
-], ids=["blocked", "offline", "web page instead of a file", "cut off"])
+], ids=["blocked", "offline", "connection lost halfway", "web page instead of a file", "cut off"])
 def test_failed_download_keeps_the_last_good_list(published, monkeypatch, answer):
     before = published.read_bytes()
     fake_site(monkeypatch, answer)

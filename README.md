@@ -16,7 +16,7 @@ Oregon Open Beds turns that report into a simple site for families, providers an
 
 ## Features
 
-- **Search and filters** for county, city, language, support experience, accessibility and who the home serves
+- **Search and filters** for name, county, city, language, support experience, accessibility and who the home serves
 - **Separate totals** for 24-hour homes, adult foster homes and supported living
 - **Automatic updates** from a daily check of the state's report
 - **Clear sourcing**, with the state's publication date and the last sync date on every visit
@@ -33,7 +33,7 @@ Oregon Open Beds turns that report into a simple site for families, providers an
 |---|---|---|
 | Collect | Downloads the official Excel report every day | GitHub Actions |
 | Extract | Reads the workbook and normalizes each record | Python, openpyxl |
-| Validate | Checks structure, numbers, duplicates and sudden changes in the number of homes | Python, pytest |
+| Validate | Checks structure, dates, numbers, duplicates and sudden changes in homes or open beds | Python, pytest |
 | Store | Commits a JSON dataset only when the data has changed | Git |
 | Present | Displays the dataset | React, TypeScript, Vite |
 | Deploy | Publishes each new commit | Vercel |
@@ -42,9 +42,9 @@ There is no backend or database. The dataset is a versioned file, so Git keeps a
 
 ## Data quality
 
-New data must pass every check before it replaces what is on the site. If the download fails, a column goes missing or the number of homes changes sharply, the update stops and the last valid dataset stays in place.
+New data must pass every check before it replaces what is on the site. If the download fails, a column goes missing, the list is older than the current one or the number of homes or open beds changes sharply, the update stops and the last valid dataset stays in place.
 
-Automated tests cover extraction, validation and failure handling. They run on a saved copy of a real report, with contact details removed, before every sync.
+Automated tests cover extraction, validation and failure handling. They run on a saved copy of a real report, with contact details removed, before every sync. Browser tests cover search, filters, home details, loading errors and seven screen sizes, and compare every total on the page with a separate count of the dataset.
 
 The full extraction rules are in [docs/data.md](docs/data.md).
 
@@ -57,6 +57,9 @@ Requires Node.js 22.12 or later and Python 3.13.
 ```bash
 npm install
 npm run dev
+
+npx playwright install chromium   # once, for the tests
+npm test                          # builds the site and tests it in a browser
 ```
 
 **Data pipeline**
@@ -79,6 +82,7 @@ pipeline/            Download, extraction and validation
 public/data/         Generated dataset
 src/                 React application
 tests/               Pipeline tests and sample workbook
+tests/web/           Website tests
 ```
 
 Deployment and troubleshooting are covered in [docs/operations.md](docs/operations.md).
@@ -89,7 +93,7 @@ This is an independent community resource. It is not affiliated with, endorsed b
 
 All listings come from the publicly available [ODHS residential vacancy report](https://www.oregon.gov/odhs/providers-partners/idd/Pages/residential-services-providers.aspx). Vacancies are reported by providers and may not reflect current availability. Listings are not endorsements or recommendations. Please confirm availability, licensing and suitability with the provider and a case manager or service coordinator.
 
-Emails, phone numbers, zip codes and house numbers are left out of the dataset.
+Emails, phone numbers, zip codes and house numbers are left out of the dataset. The site loads nothing from other companies, so visits aren't shared with anyone but its host.
 
 ## License
 

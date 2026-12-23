@@ -6,7 +6,7 @@ on:
   workflow_dispatch:        # adds the "Run workflow" button
     inputs:
       accept_count_change:
-        description: Accept a big jump or drop in the number of homes
+        description: Accept a big jump or drop in homes or open beds
         type: boolean
         default: false
 

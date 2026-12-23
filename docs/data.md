@@ -28,7 +28,7 @@ Things to know:
 |---|---|---|
 | `providerName` | Provider Name | As written, without house numbers |
 | `category` | Provider Type | `adult-24-hour`, `adult-foster-home` or `supported-living` |
-| `county`, `city` | County Name, Site City | Capitals and stray commas fixed. Blank is `null`. |
+| `county`, `city` | County Name, Site City | Capitals and stray commas fixed, and "County" dropped. Blank is `null`. |
 | `availableBeds` | Current Vacancies | Whole number. Blank or `N/A` is `null`. |
 | `licensedBeds` | Licensed Bed Capacity | Same |
 | `currentResidents` | none | Always `null`. Licensed beds minus open beds would be a guess, because a bed can be held or out of use. |
@@ -37,7 +37,7 @@ Things to know:
 | `languagesReported` | Languages Spoken | The provider's own words |
 | `gendersSupported` | Gender(s) Supported | `F`, `M`, `NB`, `T` |
 | `accessibility` | Accessiblity | `A0`, `A1` or `A2` |
-| `nurseOnStaff` | Nursing ON STAFF | true, false or `null` |
+| `nurseOnStaff` | Nursing ON STAFF | true for "Yes", false for "No" or "None". Blank, `N/A` or "Not indicated" is `null`. |
 | `updatedOn` | Date last updated | When the provider last updated its entry |
 | `firstListedOn` | none | The state list where we first saw this home. `null` for homes that were there when tracking began. |
 | `source.publishedOn` | cell B1 | The state's own date |
@@ -45,7 +45,7 @@ Things to know:
 
 Rating codes mean the same thing in all five areas: 0 is under two years of experience, 1 is at least two years, 2 is at least four.
 
-**Left out on purpose:** email, zip code, house numbers and the free-text column, which has phone numbers in it. The site links to the state's file for contact details. The test workbook has the same details blanked.
+**Left out on purpose:** email, zip code, house numbers and the free-text column, which has phone numbers in it. If a provider types an email or phone number into its name or languages, that is removed too. The site links to the state's file for contact details. The test workbook has the same details blanked.
 
 ## What stops an update
 
@@ -53,15 +53,19 @@ The last good JSON stays in place and the run fails if:
 
 - the download fails, or isn't a complete Excel file
 - the `Vacancy Report` sheet, the date or any column we use is missing
+- the date is in the future, or older than the list on the site
 - there are no homes
 - more than 5% of a type's rows (and more than 3) have a problem
-- a type grows or shrinks by more than 25% (and by more than 10 homes)
+- a type grows or shrinks by more than 25% (and by more than 10 homes), or disappears
+- a type's open beds change by more than 50% (and by more than 20 beds)
+- the JSON on the site is damaged, because there is nothing to compare the new list with
 
 These are fixed or skipped, and logged as warnings:
 
-- a number, date or rating that can't be read becomes `null`
+- a number, date, rating or code that can't be read becomes `null`
+- a county that isn't one of Oregon's 36 is kept as written
 - a row with no name or an unknown provider type is left out
-- a home listed twice is kept once, using the newest update
+- a home listed twice is kept once, using the newest update. Homes that differ only by house number are both kept.
 
 The limits are at the top of `pipeline/validate.py`.
 

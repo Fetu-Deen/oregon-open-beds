@@ -1,11 +1,20 @@
 """Shared test helpers. Every test starts from a saved copy of the state's real workbook, never a live download."""
+import datetime as dt
 from pathlib import Path
 
 import openpyxl
 import pytest
 
+from pipeline import sync
+
 SAMPLE = Path(__file__).parent / "fixtures" / "vacancy-report-2026-12-11.xlsx"
 SHEET = "Vacancy Report"
+
+
+@pytest.fixture(autouse=True)
+def fixed_day(monkeypatch):
+    """A list can't be from the future, so the tests need a "today" that never moves."""
+    monkeypatch.setattr(sync, "today", lambda: dt.date(2027, 1, 15))
 
 
 @pytest.fixture

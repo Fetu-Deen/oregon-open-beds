@@ -1,6 +1,6 @@
 import { ArrowUpRight, Clock, MapPin, X } from 'lucide-react';
 import { useEffect, useRef } from 'react';
-import { ACCESS, AREAS, GENDERS, bedsText, many, shortDate, tone } from './homes';
+import { ACCESS, AREAS, GENDERS, bedsText, languagesText, many, reportedText, tone } from './homes';
 import { COUNTY_OFFICES, FILE } from './links';
 import type { Home, SupportArea } from './types';
 
@@ -12,6 +12,7 @@ const list = new Intl.ListFormat('en-US');
 
 export function HomeDialog({ home, main, onClose }: { home: Home; main: string[]; onClose: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
+  const pressedOutside = useRef(false); // selecting text and letting go outside shouldn't close it
   useEffect(() => {
     const element = dialog.current;
     element?.showModal();
@@ -20,20 +21,24 @@ export function HomeDialog({ home, main, onClose }: { home: Home; main: string[]
   const { gendersSupported: genders } = home;
 
   return (
-    <dialog ref={dialog} aria-labelledby="home-name" onClose={onClose} onClick={(event) => { if (event.target === dialog.current) onClose(); }}>
+    <dialog
+      ref={dialog} aria-labelledby="home-name" onClose={onClose}
+      onPointerDown={(event) => { pressedOutside.current = event.target === dialog.current; }}
+      onClick={(event) => { if (event.target === dialog.current && pressedOutside.current) onClose(); }}
+    >
       <div className="sheet">
         <button type="button" className="close" aria-label="Close" onClick={onClose}><X aria-hidden="true" /></button>
         <span className={`badge tone-${tone(home.county, main)}`}>{home.county ? `${home.county} County` : 'County not reported'}</span>
         <h2 id="home-name">{home.providerName}</h2>
         <p className="meta">
           <span><MapPin aria-hidden="true" />{home.city ?? 'City not reported'}</span>
-          <span><Clock aria-hidden="true" />{home.updatedOn ? `Updated ${shortDate(home.updatedOn)}` : 'No update date'}</span>
+          <span><Clock aria-hidden="true" />{reportedText(home)}</span>
         </p>
         <p className="room"><b>{bedsText(home)}</b>{home.licensedBeds !== null && <span>Licensed for {many(home.licensedBeds, 'bed', 'beds')}</span>}</p>
         <h3>About the home</h3>
         <dl>
           <Fact label="Home for" value={genders ? capital(list.format(genders.map((gender) => GENDERS[gender]))) : undefined} />
-          <Fact label="Languages" value={home.languages ? home.languagesReported ?? undefined : undefined} />
+          <Fact label="Languages" value={languagesText(home) ?? undefined} />
           <Fact label="Access" value={home.accessibility ? ACCESS[home.accessibility] : undefined} />
           <Fact label="Nurse on staff" value={home.nurseOnStaff === null ? undefined : home.nurseOnStaff ? 'Yes' : 'No'} />
         </dl>

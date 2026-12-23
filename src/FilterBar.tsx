@@ -4,7 +4,7 @@ import { AREAS, CATEGORIES, NO_FILTERS, SHORT_CATEGORIES, bedCount, countiesIn, 
 import type { Category, Home, SupportArea } from './types';
 
 const GENDER_CHOICES = { F: 'A woman', M: 'A man', NB: 'A nonbinary person', T: 'A transgender person' };
-const SORTS = { updated: 'Newest update', beds: 'Most open beds', city: 'City' };
+const SORTS = { updated: 'Newest report', beds: 'Most open beds', city: 'City' };
 
 export function FilterBar({ homes, category, filters, found, county, onCategory, onChange, onCounty, onReset }: {
   homes: Home[]; category: Category; filters: Filters; found: number; county: string;
